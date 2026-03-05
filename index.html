@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PetSafe Map - Comunitat de Mascotes</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        #map {
+            height: calc(100vh - 73px);
+            width: 100%;
+            z-index: 0;
+        }
+        .custom-div-icon div {
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+        }
+        .leaflet-control-container {
+            z-index: 500;
+        }
+        select {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 1rem center;
+            background-size: 1.5em;
+        }
+    </style>
+</head>
+<body class="overflow-hidden">
+
+    <!-- Capçalera -->
+    <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-sm relative z-50">
+        <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 p-2 rounded-xl shadow-lg shadow-indigo-500/20">
+                <i data-lucide="dog" class="text-white w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">PetSafe <span class="text-indigo-600">Map</span></h1>
+                <p class="text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em]">Seguretat Comunitària</p>
+            </div>
+        </div>
+
+        <!-- Filtres de categoria -->
+        <div class="hidden md:flex bg-slate-100 rounded-xl p-1 border border-slate-200">
+            <button onclick="setFilter('all')" id="btn-all" class="filter-btn px-4 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-600 shadow-sm">Tots</button>
+            <button onclick="setFilter('pet-friendly')" id="btn-pet" class="filter-btn px-4 py-1.5 rounded-lg text-xs font-bold transition text-slate-500 hover:text-slate-700">Pet-Friendly</button>
+            <button onclick="setFilter('danger')" id="btn-danger" class="filter-btn px-4 py-1.5 rounded-lg text-xs font-bold transition text-slate-500 hover:text-slate-700">Perills</button>
+        </div>
+    </header>
+
+    <main class="relative">
+        <!-- Contenidor del Mapa -->
+        <div id="map"></div>
+
+        <!-- Formulari Modal per afegir punts -->
+        <div id="form-overlay" class="hidden absolute inset-0 bg-slate-900/40 backdrop-blur-sm z-[2000] flex items-center justify-center p-4">
+            <div class="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in duration-300 border border-slate-100">
+                <div class="px-8 py-6 border-b border-slate-50 flex items-center justify-between bg-slate-50/50">
+                    <div>
+                        <h2 class="text-xl font-black text-slate-800">Nou punt</h2>
+                        <p class="text-xs text-slate-500 font-semibold uppercase tracking-wider">Informa a la comunitat</p>
+                    </div>
+                    <button onclick="closeForm()" class="p-2 hover:bg-slate-200 rounded-full transition">
+                        <i data-lucide="x" class="w-6 h-6 text-slate-400"></i>
+                    </button>
+                </div>
+
+                <form id="marker-form" class="p-8 space-y-6">
+                    <div class="space-y-3">
+                        <label class="text-[11px] font-black text-slate-400 uppercase tracking-widest block">Tipus de report</label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button type="button" onclick="selectCategory('pet-friendly')" id="cat-pet" class="cat-btn py-5 rounded-2xl border-2 flex flex-col items-center gap-2 transition-all">
+                                <i data-lucide="dog" class="w-6 h-6"></i>
+                                <span class="text-xs font-bold">Pet-friendly</span>
+                            </button>
+                            <button type="button" onclick="selectCategory('danger')" id="cat-danger" class="cat-btn py-5 rounded-2xl border-2 flex flex-col items-center gap-2 transition-all">
+                                <i data-lucide="shield-alert" class="w-6 h-6"></i>
+                                <span class="text-xs font-bold">Perill</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Camps dinàmics (Nom o Selector de perill) -->
+                    <div id="field-container" class="space-y-4 min-h-[80px]"></div>
+
+                    <button type="submit" id="submit-btn" class="w-full py-4 rounded-2xl font-black text-white shadow-xl transition-all active:scale-95">
+                        Publicar Ubicació
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Indicador d'estat de connexió -->
+        <div id="loading" class="absolute bottom-6 left-1/2 -translate-x-1/2 z-[1000] bg-white text-slate-800 px-6 py-3 rounded-full shadow-xl flex items-center gap-3 border border-slate-100">
+            <div class="animate-spin rounded-full h-4 w-4 border-2 border-indigo-600 border-t-transparent"></div>
+            <span class="text-xs font-bold tracking-wider uppercase">Sincronitzant...</span>
+        </div>
+    </main>
+
+    <!-- Llibreries externes via CDN -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script type="module">
+        // Importacions de Firebase via CDN
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        // Estat de l'aplicació
+        let map, markersLayer, currentFilter = 'all', currentCategory = 'pet-friendly', tempCoords = null, user = null;
+        let markersData = [];
+
+        // Configuració proveïda per l'entorn
+        const firebaseConfig = JSON.parse(window.__firebase_config || '{}');
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = window.__app_id || 'petsafe-map-light';
+
+        // Inicialització en carregar la finestra
+        window.onload = () => {
+            initMap();
+            initAuth();
+            lucide.createIcons();
+        };
+
+        function initMap() {
+            map = L.map('map', { zoomControl: false }).setView([41.3851, 2.1734], 13);
+            
+            // Estil de mapa clar (Voyager)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; CARTO'
+            }).addTo(map);
+
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+            markersLayer = L.layerGroup().addTo(map);
+
+            // Escolta de clics al mapa per afegir punts
+            map.on('click', (e) => {
+                tempCoords = e.latlng;
+                document.getElementById('form-overlay').classList.remove('hidden');
+                window.selectCategory('pet-friendly');
+            });
+        }
+
+        // Flux d'autenticació obligatori per Firestore
+        async function initAuth() {
+            try {
+                if (window.__initial_auth_token) {
+                    await signInWithCustomToken(auth, window.__initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                onAuthStateChanged(auth, (u) => {
+                    if (u) {
+                        user = u;
+                        listenToMarkers();
+                    }
+                });
+            } catch (err) {
+                console.error("Error d'autenticació:", err);
+            }
+        }
+
+        // Sincronització en temps real amb Firestore
+        function listenToMarkers() {
+            if (!user) return;
+            // Ruta estricta: /artifacts/{appId}/public/data/markers
+            const markersCol = collection(db, 'artifacts', appId, 'public', 'data', 'markers');
+            onSnapshot(markersCol, (snapshot) => {
+                markersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderMarkers();
+                document.getElementById('loading').classList.add('hidden');
+            }, (error) => {
+                console.error("Error a Firestore:", error);
+            });
+        }
+
+        function renderMarkers() {
+            if (!markersLayer) return;
+            markersLayer.clearLayers();
+            markersData.forEach(m => {
+                if (currentFilter !== 'all' && m.category !== currentFilter) return;
+
+                const color = m.category === 'pet-friendly' ? '#10b981' : '#ef4444';
+                const icon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style="background-color: ${color}; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid white;"></div>`,
+                    iconSize: [14, 14],
+                    iconAnchor: [7, 7]
+                });
+
+                const popupDiv = document.createElement('div');
+                popupDiv.className = 'p-2';
+                popupDiv.innerHTML = `
+                    <div style="color: ${color}; font-weight: 800; font-size: 9px; text-transform: uppercase; margin-bottom: 2px;">
+                        ${m.category === 'pet-friendly' ? 'ZONA SEGURA' : 'ALERTA PERILL'}
+                    </div>
+                    <div style="font-weight: 700; color: #1e293b; font-size: 13px; margin-bottom: 8px;">${m.title}</div>
+                `;
+
+                const btn = document.createElement('button');
+                btn.innerText = 'Eliminar';
+                btn.className = 'text-red-500 text-[10px] font-bold hover:underline cursor-pointer';
+                btn.onclick = async () => {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'markers', m.id));
+                };
+                popupDiv.appendChild(btn);
+
+                L.marker([m.lat, m.lng], { icon }).addTo(markersLayer).bindPopup(popupDiv);
+            });
+        }
+
+        // --- Funcions de la Interfície Global ---
+
+        window.selectCategory = (cat) => {
+            currentCategory = cat;
+            
+            const container = document.getElementById('field-container');
+            if (cat === 'pet-friendly') {
+                container.innerHTML = `
+                    <div class="animate-in fade-in slide-in-from-left-2 duration-300">
+                        <label class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2 block">Nom de la ubicació</label>
+                        <input type="text" id="input-title" required placeholder="Ex: Platja Llarga" 
+                               class="w-full px-5 py-4 rounded-2xl border-2 border-slate-100 focus:border-emerald-500 outline-none transition-all font-medium text-slate-700 bg-slate-50 shadow-inner" />
+                    </div>
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="animate-in fade-in slide-in-from-right-2 duration-300">
+                        <label class="text-[11px] font-black text-slate-400 uppercase tracking-wider mb-2 block">Tipus de perill detectat</label>
+                        <select id="select-danger" class="w-full px-5 py-4 rounded-2xl border-2 border-slate-100 focus:border-red-500 outline-none transition-all font-bold text-slate-700 bg-white shadow-inner">
+                            <option>Cristalls</option>
+                            <option>Erugues processionàries</option>
+                            <option>Verí</option>
+                            <option>Escombraries</option>
+                            <option>Aigua en mal estat</option>
+                            <option>Altres</option>
+                        </select>
+                    </div>
+                `;
+            }
+
+            const petBtn = document.getElementById('cat-pet');
+            const dangerBtn = document.getElementById('cat-danger');
+            const submitBtn = document.getElementById('submit-btn');
+
+            if (cat === 'pet-friendly') {
+                petBtn.className = "cat-btn py-5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 text-emerald-700 flex flex-col items-center gap-2 transition-all shadow-md";
+                dangerBtn.className = "cat-btn py-5 rounded-2xl border-2 border-slate-100 text-slate-400 flex flex-col items-center gap-2 transition-all hover:bg-slate-50";
+                submitBtn.className = "w-full py-4 rounded-2xl font-black text-white shadow-xl transition-all active:scale-95 bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200";
+                submitBtn.innerText = "Publicar Zona Segura";
+            } else {
+                dangerBtn.className = "cat-btn py-5 rounded-2xl border-2 border-red-500 bg-red-50 text-red-700 flex flex-col items-center gap-2 transition-all shadow-md";
+                petBtn.className = "cat-btn py-5 rounded-2xl border-2 border-slate-100 text-slate-400 flex flex-col items-center gap-2 transition-all hover:bg-slate-50";
+                submitBtn.className = "w-full py-4 rounded-2xl font-black text-white shadow-xl transition-all active:scale-95 bg-red-600 hover:bg-red-700 shadow-red-200";
+                submitBtn.innerText = "Publicar Alerta de Perill";
+            }
+            lucide.createIcons();
+        };
+
+        window.setFilter = (f) => {
+            currentFilter = f;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.className = "filter-btn px-4 py-1.5 rounded-lg text-xs font-bold transition text-slate-500 hover:text-slate-700";
+            });
+            const activeId = f === 'all' ? 'btn-all' : (f === 'pet-friendly' ? 'btn-pet' : 'btn-danger');
+            document.getElementById(activeId).className = `filter-btn px-4 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-600 shadow-sm`;
+            renderMarkers();
+        };
+
+        window.closeForm = () => {
+            document.getElementById('form-overlay').classList.add('hidden');
+            tempCoords = null;
+        };
+
+        // Enviament de dades a Firebase
+        document.getElementById('marker-form').onsubmit = async (e) => {
+            e.preventDefault();
+            if (!user || !tempCoords) return;
+            
+            const title = currentCategory === 'pet-friendly' 
+                ? document.getElementById('input-title').value 
+                : document.getElementById('select-danger').value;
+
+            try {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'markers'), {
+                    lat: tempCoords.lat, 
+                    lng: tempCoords.lng, 
+                    category: currentCategory, 
+                    title: title, 
+                    userId: user.uid, 
+                    timestamp: Date.now()
+                });
+                closeForm();
+            } catch (err) { 
+                console.error("Error al desar:", err); 
+            }
+        };
+    </script>
+</body>
+</html>
